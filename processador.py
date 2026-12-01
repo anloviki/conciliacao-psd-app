@@ -78,7 +78,12 @@ def cruzar_99(dash, df99):
     for c in ["Endereco de coleta", "Endereco de entrega", "Endereço de coleta", "Endereço de entrega"]:
         if c in df99.columns:
             cols.append(c)
-    merged = dash.merge(df99[list(dict.fromkeys(cols))], left_on="N° Sol. PSD", right_on="ID do pedido externo", how="left")
+    # Remove linhas sem chave de cruzamento: sem isso, o merge casa NaN com NaN
+    # (toda linha do dash sem N° Sol. PSD com toda linha do 99 sem ID do pedido
+    # externo), multiplicando o total cobrado por dezenas de vezes.
+    chave99 = df99[list(dict.fromkeys(cols))]
+    chave99 = chave99[chave99["ID do pedido externo"].notna() & (chave99["ID do pedido externo"].str.strip() != "")]
+    merged = dash.merge(chave99, left_on="N° Sol. PSD", right_on="ID do pedido externo", how="left", validate="many_to_one")
     merged["ENDERECO_COLETA"]  = merged.get("Endereço de coleta", merged.get("Endereco de coleta", ""))
     merged["ENDERECO_ENTREGA"] = merged.get("Endereço de entrega", merged.get("Endereco de entrega", ""))
     return _calcular(merged)
@@ -92,7 +97,11 @@ def cruzar_lalamove(dash, dflala):
     for c in ["PICK-UP ADDRESSES", "MID-STOP / DROP-OFF ADDRESS"]:
         if c in dflala.columns:
             cols.append(c)
-    merged = dash.merge(dflala[list(dict.fromkeys(cols))], left_on="N° Sol. PSD", right_on="ORDER ID", how="left")
+    # Mesma correção aplicada em cruzar_99: evita casar linhas sem ORDER ID
+    # com linhas sem N° Sol. PSD e inflar o valor cobrado.
+    chavelala = dflala[list(dict.fromkeys(cols))]
+    chavelala = chavelala[chavelala["ORDER ID"].notna() & (chavelala["ORDER ID"].str.strip() != "")]
+    merged = dash.merge(chavelala, left_on="N° Sol. PSD", right_on="ORDER ID", how="left", validate="many_to_one")
     merged["ENDERECO_COLETA"]  = merged.get("PICK-UP ADDRESSES", "")
     merged["ENDERECO_ENTREGA"] = merged.get("MID-STOP / DROP-OFF ADDRESS", "")
     return _calcular(merged)
